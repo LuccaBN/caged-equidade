@@ -17,7 +17,7 @@ cruzando **sexo e raça/cor**, a partir dos microdados públicos do Novo CAGED.
 | 3. ETL & Tratamento | `etl/transform.py`, seção 2 e [docs/DECISOES.md](docs/DECISOES.md) |
 | 4. Modelagem BD | `sql/schema.sql`, seções 4 e [9. Escolha do banco](#9-escolha-do-banco-relacional-vs-não-relacional) |
 | 5. Regras de Negócio | `dashboard/regras.py`, seção [10. Regras de negócio](#10-regras-de-negócio-e-métricas-interseccionais) |
-| 6. Dashboard Dinâmico | `dashboard/app.py`, seção [11. Dashboard](#11-dashboard-dinâmico) |
+| 6. Painel Dinâmico | `dashboard/app.py`, seção [11. Painel](#11-painel-dinâmico) |
 
 ---
 
@@ -32,10 +32,10 @@ caged-equidade/
 │   ├── dimensoes.py          Tabelas de dimensão a partir do layout do MTE
 │   ├── load.py               Criação do esquema e carga no PostgreSQL
 │   └── pipeline.py           Orquestra tudo (ponto de entrada)
-├── sql/schema.sql            Estrutura do banco (modelo estrela + views)
+├── sql/schema.sql            Estrutura do banco (modelo estrela + visões)
 ├── terraform/                Provisionamento do PostgreSQL na Aiven
 ├── dashboard/                Painel interativo (Streamlit)
-│   ├── app.py                Interface: filtros, KPIs, gráficos e drill-down
+│   ├── app.py                Interface: filtros, indicadores, gráficos e detalhamento
 │   ├── regras.py             Regras de negócio (fórmulas dos indicadores)
 │   ├── dados.py              Leitura do banco (com cópia local de reserva)
 │   ├── requirements.txt      Dependências do painel (usadas pelo Streamlit Cloud)
@@ -54,23 +54,23 @@ caged-equidade/
 ## Arquitetura
 
 ```
- FTP do MTE (PDET)        ETL (Python / Pandas)          Aiven PostgreSQL (Free Tier)       Streamlit Cloud
+ FTP do MTE (PDET)        ETL (Python / Pandas)          Aiven PostgreSQL (gratuito)        Streamlit Cloud
  ┌───────────────┐        ┌────────────────────┐  COPY  ┌──────────────────────────┐  SQL  ┌──────────────────┐
  │ CAGEDMOV .7z  │ ─────► │ extract            │ ─────► │ 11 dimensões             │ ────► │ dashboard/app.py │
- │ CAGEDFOR .7z  │        │ transform          │        │ 2 tabelas fato           │ (SSL) │ KPIs, filtros,   │
- │ CAGEDEXC .7z  │        │ load               │        │ views + controle_carga   │       │ drill-down       │
+ │ CAGEDFOR .7z  │        │ transform          │        │ 2 tabelas fato           │ (SSL) │ indicadores,     │
+ │ CAGEDEXC .7z  │        │ load               │        │ visões + controle_carga  │       │ detalhamento     │
  │ Layout .xlsx  │        └─────────┬──────────┘        └──────────────────────────┘       └──────────────────┘
  └───────────────┘                  │ CSV tratado                     ▲                            ▲
                                     ▼                                 │                            │
                              data/processed/ ─────────────── reserva, se o banco cair ─────────────┘
                                                             provisionado via Terraform
-   Credenciais: .env (ETL), terraform.tfvars (Terraform) e Secrets do Streamlit (painel), todos fora do Git
+   Credenciais: .env (ETL), terraform.tfvars (Terraform) e segredos do Streamlit (painel), todos fora do Git
 ```
 
 ```mermaid
 flowchart LR
-    A[FTP PDET/MTE<br/>CAGEDMOV, FOR, EXC .7z<br/>Layout .xlsx] -->|extract.py| B[ETL Python/Pandas<br/>chunks de 500 mil linhas]
-    B -->|transform.py<br/>limpeza, tipagem, regras| C[(Aiven PostgreSQL<br/>Free Tier 1 GB<br/>modelo estrela)]
+    A[FTP PDET/MTE<br/>CAGEDMOV, FOR, EXC .7z<br/>Layout .xlsx] -->|extract.py| B[ETL Python/Pandas<br/>blocos de 500 mil linhas]
+    B -->|transform.py<br/>limpeza, tipagem, regras| C[(Aiven PostgreSQL<br/>plano gratuito 1 GB<br/>modelo estrela)]
     B -->|CSV tratado| D[data/processed]
     T[Terraform<br/>aiven provider] -->|provisiona| C
     C -->|SQL com SSL| E[Streamlit Cloud<br/>dashboard/app.py]
@@ -107,7 +107,7 @@ Um trecho do arquivo original, sem nenhuma alteração, fica em
 
 ## 2. Processo de tratamento
 
-O pipeline roda com um comando e executa, em ordem:
+O processo de tratamento roda com um comando e executa, em ordem:
 
 1. **Extração:** baixa os três arquivos da competência e o layout do FTP e descompacta (`extract.py`).
 2. **Leitura em blocos:** lê 500 mil linhas por vez, só com as colunas necessárias (`transform.py`).
@@ -157,7 +157,7 @@ pelo MTE para agosto/2026.
 
 ## 4. Modelagem do banco
 
-**Estratégia:** esquema estrela (*star schema*), com duas tabelas fato de granularidades
+**Estratégia:** esquema estrela, com duas tabelas fato de granularidades
 diferentes ligadas às mesmas dimensões. Justificativa detalhada em
 [docs/DECISOES.md](docs/DECISOES.md#modelagem).
 
@@ -207,7 +207,7 @@ Chave primária composta pelas 7 colunas do grão.
 | mediana_salario | NUMERIC(12,2) | Salário mediano do grupo |
 | mediana_salario_hora | NUMERIC(10,2) | Salário-hora mediano do grupo |
 
-**`fato_movimentacao_ba`**: Bahia, linha a linha (para drill-down).
+**`fato_movimentacao_ba`**: Bahia, linha a linha (para o detalhamento).
 
 | Campo | Tipo | Descrição |
 |---|---|---|
@@ -252,7 +252,7 @@ Chave primária composta pelas 7 colunas do grão.
 ### Apoio e consumo
 
 - **`controle_carga`**: registro de cada execução (competências, arquivos, linhas lidas e gravadas, relatório completo em JSON).
-- **`vw_movimentacao_brasil`**: fato agregada com todas as descrições. **Oculta as medianas de salário de grupos com menos de 5 salários válidos** (LGPD).
+- **`vw_movimentacao_brasil`** (visão): fato agregada com todas as descrições. **Oculta as medianas de salário de grupos com menos de 5 salários válidos** (LGPD).
 - **`vw_movimentacao_ba`**: fato da Bahia com as descrições.
 - **`vw_gap_salarial_admissao`**: salário médio de admissão por sexo × raça/cor.
 
@@ -308,7 +308,7 @@ As tabelas não são criadas pelo Terraform: o ETL executa `sql/schema.sql` (ide
 |---|---|---|
 | Token de API da Aiven | `terraform/terraform.tfvars` | `.gitignore` (`*.tfvars`) |
 | Senha e endereço do banco | `.env` (`DATABASE_URL`) | `.gitignore` (`.env`) |
-| Senha do banco no painel | Secrets do Streamlit Cloud / `dashboard/.streamlit/secrets.toml` | Fica na plataforma; `secrets.toml` no `.gitignore` |
+| Senha do banco no painel | Área de segredos do Streamlit Cloud / `dashboard/.streamlit/secrets.toml` | Fica na plataforma; `secrets.toml` no `.gitignore` |
 | Estado do Terraform (contém a senha do banco) | `terraform/terraform.tfstate` | `.gitignore` (`*.tfstate`) |
 
 Outras medidas:
@@ -324,9 +324,9 @@ Outras medidas:
 |---|---|---|
 | **Volume** | Cerca de 4,4 milhões de linhas e 465 MB por mês (51 MB compactado). 6 meses brutos passam de 2,7 GB, quase 3 vezes o limite de 1 GB do plano gratuito da Aiven | Leitura em blocos de 500 mil linhas só com 18 das 28 colunas; Brasil **agregado** (de 4,4 milhões para cerca de 86 mil linhas por mês) e só a Bahia linha a linha. 6 meses ocupam cerca de 215 MB. Não foi usada amostragem, para não perder grupos pequenos (indígenas, amarelos) |
 | **Variedade** | Texto delimitado (`.txt`), compactado em `.7z`; dicionário em planilha `.xlsx` com 22 abas de formatos diferentes; relatório de carga em JSON | Cada formato tem leitor próprio (Pandas, py7zr, openpyxl). O layout vira as 11 tabelas de dimensão. Detalhes na seção 8 |
-| **Velocidade** | O MTE publica um arquivo novo por mês, mais arquivos de correção (FOR e EXC) que alteram meses anteriores | Processamento em **lote (batch) mensal**, idempotente: recarregar um mês apaga e regrava só aquele mês. As correções são aplicadas na competência a que pertencem |
+| **Velocidade** | O MTE publica um arquivo novo por mês, mais arquivos de correção (FOR e EXC) que alteram meses anteriores | Processamento em **lote mensal**, idempotente: recarregar um mês apaga e regrava só aquele mês. As correções são aplicadas na competência a que pertencem |
 | **Veracidade** | Salários de até R$ 2,6 bilhões (erros de digitação), salários zerados ou não mensais, idades nulas, códigos sem zeros à esquerda, 224.799 linhas idênticas | Regras de qualidade (salário válido entre 0,3 e 150 salários mínimos), tipagem correta, chaves estrangeiras, controle de carga e **validação externa**: o saldo de agosto/2026 bate com o número oficial do MTE (+165.827) |
-| **Valor** | Sexo e raça/cor em todas as linhas, junto com salário, setor, ocupação e município | Indicadores interseccionais de gap salarial, participação nas admissões e rotatividade por grupo (ODS 5 e ODS 18), no painel online |
+| **Valor** | Sexo e raça/cor em todas as linhas, junto com salário, setor, ocupação e município | Indicadores interseccionais de diferença salarial, participação nas admissões e rotatividade por grupo (ODS 5 e ODS 18), no painel online |
 
 ## 8. Classificação dos tipos de dados
 
@@ -366,41 +366,41 @@ As regras ficam em `dashboard/regras.py` (indicadores) e `etl/config.py` / `etl/
 |---|---|---|
 | **R1** Grupos interseccionais | Negra(o) = raça/cor **Preta + Parda**. Grupos: Homem branco, Mulher branca, Homem negro, Mulher negra | Critério do IBGE para população negra; permite o cruzamento gênero × raça pedido pelo guia |
 | **R2** Saldo | `admissões − desligamentos` | Indicador oficial do CAGED |
-| **R3** Rotatividade (proxy) | `desligamentos ÷ admissões × 100` | A taxa oficial de rotatividade divide pelo estoque de vínculos, que só a RAIS tem. Com o CAGED, a relação entre desligamentos e admissões mostra se o grupo perde vagas (acima de 100) ou ganha (abaixo de 100) |
+| **R3** Rotatividade (aproximação) | `desligamentos ÷ admissões × 100` | A taxa oficial de rotatividade divide pelo estoque de vínculos, que só a RAIS tem. Com o CAGED, a relação entre desligamentos e admissões mostra se o grupo perde vagas (acima de 100) ou ganha (abaixo de 100) |
 | **R4** Desligamento a pedido | `desligamentos tipo 40 ÷ desligamentos × 100` | Separa a saída voluntária da demissão |
 | **R5** Salário médio | `Σ soma_salario ÷ Σ qtd_salario_valido` | Média exata em qualquer recorte, porque a fato guarda soma e quantidade |
 | **R6** Salário mediano e salário-hora mediano | Mediana ponderada das medianas dos grupos da fato agregada (peso = salários válidos). Na Bahia, mediana exata (`percentile_cont`) | A mediana é robusta a valores extremos, mas não pode ser recomposta depois de agregada. A ponderação é a melhor aproximação possível sem guardar todas as linhas |
-| **R7** Gap salarial | `(valor do grupo ÷ valor do Homem branco − 1) × 100` | Referência: o grupo historicamente mais bem remunerado |
+| **R7** Diferença salarial | `(valor do grupo ÷ valor do Homem branco − 1) × 100` | Referência: o grupo historicamente mais bem remunerado |
 | **R8** Participação nas admissões | `admissões do grupo ÷ admissões totais × 100` | Mede o acesso de cada grupo ao emprego formal |
 | **R9** Supressão LGPD | Salário só é exibido em recortes com pelo menos 5 salários válidos | Evita expor a remuneração de poucas pessoas |
 | **R10** Fonte do salário | Admissão (padrão), desligamento ou ambos | O boletim do MTE usa o salário de admissão |
-| **Salário-hora** (ETL) | `salário ÷ (horas contratuais × 4,33)` | Compara jornadas diferentes (gap por hora trabalhada, como sugere o guia) |
+| **Salário-hora** (ETL) | `salário ÷ (horas contratuais × 4,33)` | Compara jornadas diferentes (diferença salarial por hora trabalhada, como sugere o guia) |
 
-## 11. Dashboard dinâmico
+## 11. Painel dinâmico
 
 Código em `dashboard/`, publicado no **Streamlit Community Cloud**, lendo do PostgreSQL da Aiven.
 
-**KPIs (5):** saldo de empregos, rotatividade, participação de mulheres negras nas admissões,
-gap do salário médio e gap do salário-hora (mulher negra em relação a homem branco).
+**Indicadores principais (5):** saldo de empregos, rotatividade, participação de mulheres negras nas admissões,
+diferença no salário médio e diferença no salário-hora (mulher negra em relação a homem branco).
 
 **Interatividade:**
-- **Filtros cruzados** na barra lateral: período (mês/ano), região, UF, setor CNAE, sexo, raça/cor e faixa etária. Todos os gráficos e KPIs respondem juntos.
+- **Filtros cruzados** na barra lateral: período (mês/ano), região, UF, setor CNAE, sexo, raça/cor e faixa etária. Todos os gráficos e indicadores respondem juntos.
 - **Seletor de métrica:** salário médio, salário mediano, salário-hora mediano, rotatividade, desligamento a pedido, saldo ou admissões. Os gráficos são redesenhados com a métrica escolhida.
 - **Seletor de comparação** na evolução mensal: grupo interseccional, sexo ou raça/cor.
-- **Drill-down:** Brasil → Região → UF → Setor e, na Bahia, → Município → Ocupação (CBO), sempre com os 4 grupos interseccionais.
+- **Detalhamento:** Brasil → Região → UF → Setor e, na Bahia, → Município → Ocupação (CBO), sempre com os 4 grupos interseccionais.
 - **Tabela** com agrupamento escolhido pelo usuário e download em CSV.
 - Aba com as **regras de negócio e LGPD**, para consulta durante a apresentação.
 
 **Abas:**
-1. *Visão interseccional:* métrica por raça/cor × sexo, gap dos 4 grupos, evolução mensal e mapa de calor faixa etária × grupo.
-2. *Drill-down por região e setor.*
+1. *Visão interseccional:* métrica por raça/cor × sexo, diferença salarial dos 4 grupos, evolução mensal e mapa de calor faixa etária × grupo.
+2. *Detalhamento por região e setor.*
 3. *Tabela de dados.*
 4. *Regras de negócio e LGPD.*
 
 **Disponibilidade:** se o banco não responder (por exemplo, serviço gratuito desligado), o painel
 avisa na tela e usa a cópia da base tratada em `data/processed/`. A apresentação não fica sem dados.
 
-**Segurança:** a `DATABASE_URL` fica nos *Secrets* do Streamlit Cloud (ou em
+**Segurança:** a `DATABASE_URL` fica na área de segredos (*Secrets*) do Streamlit Cloud (ou em
 `dashboard/.streamlit/secrets.toml` / `.env` localmente, ambos fora do Git). A conexão usa SSL.
 
 ## 12. Como reproduzir
@@ -473,8 +473,8 @@ streamlit run dashboard\app.py      # lê a DATABASE_URL do .env
 ### Passo 6: publicar no Streamlit Community Cloud
 1. Entrar em https://share.streamlit.io com a conta do GitHub.
 2. **Create app** → repositório `LuccaBN/caged-equidade`, branch `main`, arquivo `dashboard/app.py`.
-3. Em **Advanced settings → Secrets**, colar `DATABASE_URL = "postgresql://..."` (o valor de `terraform output -raw database_url`).
-4. **Deploy**. Copiar o link gerado para o topo deste README.
+3. Em **Advanced settings → Secrets** (configurações avançadas → segredos), colar `DATABASE_URL = "postgresql://..."` (o valor de `terraform output -raw database_url`).
+4. Clicar em **Deploy** (publicar). Copiar o link gerado para o topo deste README.
 
 ---
 
@@ -482,6 +482,6 @@ streamlit run dashboard\app.py      # lê a DATABASE_URL do .env
 
 - Os microdados já são publicados sem identificação (sem nome, CPF, PIS ou CNPJ).
 - A idade exata não é gravada, só a faixa etária.
-- As views de consumo ocultam as medianas de salário de grupos com menos de 5 registros, e o painel aplica a mesma regra a qualquer recorte exibido (R9).
+- As visões de consumo ocultam as medianas de salário de grupos com menos de 5 registros, e o painel aplica a mesma regra a qualquer recorte exibido (R9).
 - Base legal: dados públicos disponibilizados pelo poder público em formato aberto (LGPD, art. 7º, §§ 3º e 4º), usados para finalidade compatível com a publicação (estudo de políticas de equidade). Princípios aplicados: finalidade, necessidade/minimização (só 18 das 28 colunas; faixa etária no lugar da idade) e segurança (credenciais fora do código, conexão com SSL).
 - Credenciais nunca vão para o GitHub: `.env`, `*.tfvars`, `*.tfstate` e `secrets.toml` estão no `.gitignore`.
