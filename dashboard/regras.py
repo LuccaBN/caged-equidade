@@ -10,14 +10,14 @@ R1  Grupos interseccionais: "negra(o)" = raça/cor Preta + Parda (critério do I
     Os quatro grupos de comparação são Homem branco, Mulher branca,
     Homem negro e Mulher negra.
 R2  Saldo = admissões − desligamentos.
-R3  Rotatividade (proxy CAGED) = desligamentos ÷ admissões × 100.
+R3  Rotatividade (aproximação com o CAGED) = desligamentos ÷ admissões × 100.
     Acima de 100, o grupo perdeu mais vagas do que ganhou.
 R4  Desligamento a pedido (%) = desligamentos a pedido (tipo 40) ÷ desligamentos × 100.
 R5  Salário médio = Σ soma_salario ÷ Σ qtd_salario_valido (média exata em qualquer recorte).
 R6  Salário mediano e salário-hora mediano = mediana ponderada das medianas dos
     grupos da fato agregada, com peso = qtd_salario_valido (aproximação, porque a
     mediana não pode ser recomposta exatamente depois de agregada).
-R7  Gap salarial (%) = (valor do grupo ÷ valor do Homem branco − 1) × 100.
+R7  Diferença salarial (%) = (valor do grupo ÷ valor do Homem branco − 1) × 100.
 R8  Participação nas admissões (%) = admissões do grupo ÷ admissões totais × 100.
 R9  LGPD: indicadores de salário só aparecem quando o recorte tem pelo menos
     5 salários válidos (MIN_REGISTROS).
@@ -130,7 +130,7 @@ def calcular(df: pd.DataFrame, chaves: list | None = None) -> pd.DataFrame:
     return base.reset_index() if chaves else base
 
 
-def gap(tabela: pd.DataFrame, coluna_grupo: str, metrica: str,
+def diferenca(tabela: pd.DataFrame, coluna_grupo: str, metrica: str,
         referencia: str = GRUPO_REFERENCIA) -> pd.Series:
     """R7: diferença percentual de cada grupo em relação à referência."""
     t = tabela.set_index(coluna_grupo)[metrica]
