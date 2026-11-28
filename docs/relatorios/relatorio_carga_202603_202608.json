@@ -1,0 +1,135 @@
+{
+  "competencias": [
+    202603,
+    202604,
+    202605,
+    202606,
+    202607,
+    202608
+  ],
+  "arquivos": [
+    "CAGEDFOR202603.txt",
+    "CAGEDEXC202603.txt",
+    "CAGEDFOR202604.txt",
+    "CAGEDEXC202604.txt",
+    "CAGEDFOR202605.txt",
+    "CAGEDEXC202605.txt",
+    "CAGEDFOR202606.txt",
+    "CAGEDEXC202606.txt",
+    "CAGEDFOR202607.txt",
+    "CAGEDEXC202607.txt",
+    "CAGEDFOR202608.txt",
+    "CAGEDEXC202608.txt",
+    "CAGEDMOV202603.txt",
+    "CAGEDMOV202604.txt",
+    "CAGEDMOV202605.txt",
+    "CAGEDMOV202606.txt",
+    "CAGEDMOV202607.txt",
+    "CAGEDMOV202608.txt"
+  ],
+  "original": {
+    "linhas_lidas": 27290915,
+    "colunas_originais": 28,
+    "colunas_usadas": 18,
+    "linhas_fora_da_janela_descartadas": 193775,
+    "linhas_por_arquivo": {
+      "MOV": 26803788,
+      "FOR": 274914,
+      "EXC": 18438
+    }
+  },
+  "qualidade": {
+    "idade_nula": 45553,
+    "salario_zerado": 332899,
+    "salario_nao_mensal": 1959260,
+    "salario_fora_da_faixa": 46643,
+    "salario_valido": 24952113,
+    "pct_salario_valido": 91.43,
+    "codigos_ausentes_no_layout": {
+      "dim_cbo": 22
+    }
+  },
+  "resultado": {
+    "fato_agregada_linhas": 517033,
+    "fato_ba_linhas": 1058777,
+    "admissoes": 13904177,
+    "desligamentos": 13156087,
+    "saldo": 748090,
+    "saldo_apenas_mov": 756612
+  },
+  "banco": {
+    "tamanho_total_mb": 253.62,
+    "tabelas": [
+      {
+        "tabela": "fato_movimentacao_ba",
+        "linhas": 1058777,
+        "tamanho_mb": 173.37
+      },
+      {
+        "tabela": "fato_movimentacao_agregada",
+        "linhas": 517033,
+        "tamanho_mb": 70.4
+      },
+      {
+        "tabela": "dim_municipio",
+        "linhas": 5659,
+        "tamanho_mb": 0.88
+      },
+      {
+        "tabela": "dim_cbo",
+        "linhas": 2800,
+        "tamanho_mb": 0.55
+      },
+      {
+        "tabela": "controle_carga",
+        "linhas": 2,
+        "tamanho_mb": 0.03
+      },
+      {
+        "tabela": "dim_regiao",
+        "linhas": 6,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_faixa_etaria",
+        "linhas": 8,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_tipo_movimentacao",
+        "linhas": 18,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_instrucao",
+        "linhas": 13,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_raca_cor",
+        "linhas": 7,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_uf",
+        "linhas": 28,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_tempo",
+        "linhas": 6,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_secao",
+        "linhas": 22,
+        "tamanho_mb": 0.02
+      },
+      {
+        "tabela": "dim_sexo",
+        "linhas": 3,
+        "tamanho_mb": 0.02
+      }
+    ]
+  }
+}
