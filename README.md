@@ -7,7 +7,7 @@ Projeto prático da disciplina **Big Data e Analytics**.
 O projeto analisa admissões, desligamentos e salários do mercado formal brasileiro,
 cruzando **sexo e raça/cor**, a partir dos microdados públicos do Novo CAGED.
 
-**Painel online:** <COLE AQUI O LINK DO STREAMLIT CLOUD>
+**Painel online:** https://caged-equidade.streamlit.app
 **Período carregado:** março a agosto de 2026 (6 competências)
 
 | Etapa do guia | Onde está |
