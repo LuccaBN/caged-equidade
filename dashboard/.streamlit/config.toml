@@ -7,3 +7,7 @@ textColor = "#191919"
 
 [server]
 headless = true
+
+[client]
+toolbarMode = "viewer"
+showErrorDetails = false

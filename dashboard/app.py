@@ -14,6 +14,17 @@ import regras as R
 st.set_page_config(page_title="Equidade no Emprego Formal | Novo CAGED",
                    page_icon="📊", layout="wide")
 
+# Esconde elementos da interface do Streamlit que só existem em inglês
+# (menu do desenvolvedor, indicador "Running" e barra de ferramentas das tabelas)
+st.markdown("""
+<style>
+[data-testid="stStatusWidget"], [data-testid="stElementToolbar"],
+[data-testid="stToolbar"], [data-testid="stMainMenu"] {display: none !important;}
+</style>
+""", unsafe_allow_html=True)
+# Gráficos sem a barra de ferramentas do Plotly (dicas em inglês)
+CONFIG_GRAFICO = {"displayModeBar": False, "locale": "pt-BR"}
+
 # ------------------------------------------------------------------ cores
 # Categóricas em ordem fixa (a cor acompanha a categoria, nunca a posição)
 CORES_GRUPO = {"Homem branco": "#257de0", "Mulher branca": "#f47230",
@@ -52,6 +63,9 @@ def formato_eixo(coluna):
 
 # ------------------------------------------------------------------- dados
 fato, dims, origem = dados.carregar_base()
+# Corrige um erro de grafia que vem do layout oficial do MTE
+fato["setor"] = fato["setor"].cat.rename_categories(
+    lambda s: s.replace("AqÜIcultura", "Aquicultura"))
 
 st.title("Equidade no Emprego Formal")
 st.caption(
@@ -122,8 +136,8 @@ if base.empty:
 # -------------------------------------------------------------------- KPIs
 total = R.calcular(base).iloc[0]
 por_grupo = R.calcular(base_perfil, ["grupo"])
-gap_medio = R.gap(por_grupo, "grupo", "salario_medio").get("Mulher negra", np.nan)
-gap_hora = R.gap(por_grupo, "grupo", "salario_hora_mediano").get("Mulher negra", np.nan)
+dif_medio = R.diferenca(por_grupo, "grupo", "salario_medio").get("Mulher negra", np.nan)
+dif_hora = R.diferenca(por_grupo, "grupo", "salario_hora_mediano").get("Mulher negra", np.nan)
 part_mn = R.participacao(por_grupo, "grupo", "Mulher negra")
 
 k1, k2, k3, k4, k5 = st.columns(5)
@@ -133,15 +147,15 @@ k2.metric("Rotatividade", formatar(total["rotatividade"], "rotatividade"),
           help="R3: desligamentos por 100 admissões. Acima de 100, o recorte perdeu vagas.")
 k3.metric("Mulheres negras %", formatar(part_mn, "pct_a_pedido"),
           help="R8: admissões de mulheres pretas e pardas ÷ total de admissões.")
-k4.metric("Gap do salário médio", formatar(gap_medio, "pct_a_pedido"),
+k4.metric("Diferença no salário médio", formatar(dif_medio, "pct_a_pedido"),
           help="R7: salário médio da mulher negra em relação ao do homem branco.")
-k5.metric("Gap do salário-hora", formatar(gap_hora, "pct_a_pedido"),
+k5.metric("Diferença no salário-hora", formatar(dif_hora, "pct_a_pedido"),
           help="R6/R7: salário-hora mediano da mulher negra em relação ao do homem branco.")
-st.caption("Os indicadores de gap e de participação comparam grupos de sexo × raça/cor e, por "
+st.caption("Os indicadores de diferença salarial e de participação comparam grupos de sexo × raça/cor e, por "
            "isso, ignoram os filtros de Sexo e Raça/Cor. Os demais filtros valem para tudo.")
 
 aba1, aba2, aba3, aba4 = st.tabs(
-    ["Visão interseccional", "Drill-down por região e setor", "Tabela de dados",
+    ["Visão interseccional", "Detalhamento por região e setor", "Tabela de dados",
      "Regras de negócio e LGPD"])
 
 # ------------------------------------------------------ 1. visão interseccional
@@ -165,19 +179,19 @@ with aba1:
                      labels={"raca_cor": "Raça/cor", "sexo": "Sexo", col: rotulo,
                              "admissoes": "Admissões", "qtd_sal": "Salários válidos"})
         fig.update_yaxes(tickformat=formato_eixo(col))
-        st.plotly_chart(estilo(fig), width="stretch")
+        st.plotly_chart(estilo(fig), width="stretch", config=CONFIG_GRAFICO)
     with dir_:
         t = R.calcular(base, ["grupo"])
         t = t[t["grupo"].isin(R.GRUPOS)].copy()
         t["grupo"] = pd.Categorical(t["grupo"].astype(str), R.GRUPOS)
         t = t.sort_values("grupo")
-        t["gap"] = R.gap(t, "grupo", col).values
+        t["diferenca"] = R.diferenca(t, "grupo", col).values
         t["texto"] = [formatar(v, col) + ("" if g == R.GRUPO_REFERENCIA or pd.isna(p)
                                           else f"  ({p:+.1f}%)".replace(".", ","))
-                      for v, g, p in zip(t[col], t["grupo"], t["gap"])]
+                      for v, g, p in zip(t[col], t["grupo"], t["diferenca"])]
         fig = px.bar(t, y="grupo", x=col, color="grupo", orientation="h", text="texto",
                      color_discrete_map=CORES_GRUPO,
-                     title=f"Grupos interseccionais (gap vs. {R.GRUPO_REFERENCIA})",
+                     title=f"Grupos interseccionais (diferença em relação ao {R.GRUPO_REFERENCIA})",
                      labels={"grupo": "", col: rotulo})
         fig.update_traces(textposition="outside", cliponaxis=False)
         fig.update_yaxes(categoryorder="array", categoryarray=R.GRUPOS[::-1])
@@ -185,7 +199,7 @@ with aba1:
         if pd.notna(maximo) and (t[col] >= 0).all():
             fig.update_xaxes(range=[0, maximo * 1.55])
         fig.update_xaxes(tickformat=formato_eixo(col))
-        st.plotly_chart(estilo(fig, legenda=False), width="stretch")
+        st.plotly_chart(estilo(fig, legenda=False), width="stretch", config=CONFIG_GRAFICO)
 
     comparar = st.radio("Evolução mensal: comparar por",
                         ["Grupo interseccional", "Sexo", "Raça/Cor"], horizontal=True)
@@ -201,7 +215,7 @@ with aba1:
         fig.update_traces(line_width=2, marker_size=8)
         fig.update_layout(hovermode="x unified")
         fig.update_yaxes(tickformat=formato_eixo(col))
-        st.plotly_chart(estilo(fig), width="stretch")
+        st.plotly_chart(estilo(fig), width="stretch", config=CONFIG_GRAFICO)
     else:
         st.info("A evolução mensal aparece quando o período tem mais de um mês.")
 
@@ -216,9 +230,9 @@ with aba1:
                     color_continuous_midpoint=0 if divergente else None,
                     title=f"{rotulo}: faixa etária × grupo interseccional",
                     labels=dict(x="Faixa etária", y="", color=rotulo))
-    st.plotly_chart(estilo(fig, altura=330, legenda=False), width="stretch")
+    st.plotly_chart(estilo(fig, altura=330, legenda=False), width="stretch", config=CONFIG_GRAFICO)
 
-# ------------------------------------------------------------- 2. drill-down
+# ---------------------------------------------------------- 2. detalhamento
 with aba2:
     st.markdown("Escolha um nível para detalhar: **Brasil → Região → Estado → Setor**. "
                 "Na **Bahia**, o detalhamento desce até **município** e **ocupação (CBO)**.")
@@ -259,14 +273,14 @@ with aba2:
         else:
             fig.update_yaxes(tickformat=formato_eixo(col2))
         altura = max(400, 70 * t[filho].nunique()) if horizontal else 400
-        st.plotly_chart(estilo(fig, altura=altura), width="stretch")
+        st.plotly_chart(estilo(fig, altura=altura), width="stretch", config=CONFIG_GRAFICO)
     else:
         t2 = R.calcular(nivel_base, ["grupo"])
         t2 = t2[t2["grupo"].isin(R.GRUPOS)]
         fig = px.bar(t2, x="grupo", y=col2, color="grupo", color_discrete_map=CORES_GRUPO,
                      category_orders={"grupo": R.GRUPOS},
                      title=f"{rotulo2}: {setor} em {uf}", labels={"grupo": "", col2: rotulo2})
-        st.plotly_chart(estilo(fig, legenda=False), width="stretch")
+        st.plotly_chart(estilo(fig, legenda=False), width="stretch", config=CONFIG_GRAFICO)
 
     if uf == "BA":
         st.subheader("Bahia em detalhe (base linha a linha)")
@@ -316,7 +330,7 @@ with aba2:
         fig.update_traces(marker_color="#257de0")
         fig.update_xaxes(tickformat=formato_eixo(col2))
         st.plotly_chart(estilo(fig, altura=max(380, 28 * len(det)), legenda=False),
-                        width="stretch")
+                        width="stretch", config=CONFIG_GRAFICO)
 
         g = dados.detalhe_ba(orig, "Grupo interseccional", **filtros_ba, municipio=mun_sel)
         g = g[g["rotulo"].isin(R.GRUPOS)]
@@ -325,7 +339,7 @@ with aba2:
                      title=f"{rotulo2} por grupo interseccional {'em ' + local if mun_sel else 'n' + local}",
                      labels={"rotulo": "", col2: rotulo2})
         fig.update_yaxes(tickformat=formato_eixo(col2))
-        st.plotly_chart(estilo(fig, altura=340, legenda=False), width="stretch")
+        st.plotly_chart(estilo(fig, altura=340, legenda=False), width="stretch", config=CONFIG_GRAFICO)
     elif reg == "Nordeste" or reg == "Todas":
         st.caption("Selecione Nordeste › BA para descer até município e ocupação.")
 
@@ -359,16 +373,16 @@ with aba4:
 |---|---|
 | R1 Grupos interseccionais | Negra(o) = raça/cor **Preta + Parda** (critério do IBGE). Grupos: Homem branco, Mulher branca, Homem negro, Mulher negra |
 | R2 Saldo | Admissões − desligamentos |
-| R3 Rotatividade (proxy) | Desligamentos ÷ admissões × 100. A taxa oficial de rotatividade usa o estoque de vínculos da RAIS, que o CAGED não tem |
+| R3 Rotatividade (aproximação) | Desligamentos ÷ admissões × 100. A taxa oficial de rotatividade usa o estoque de vínculos da RAIS, que o CAGED não tem |
 | R4 Desligamento a pedido | Desligamentos a pedido (tipo 40) ÷ desligamentos × 100 |
 | R5 Salário médio | Σ soma dos salários ÷ Σ quantidade de salários válidos (exato em qualquer recorte) |
 | R6 Medianas | Mediana ponderada das medianas da fato agregada (peso = salários válidos). Na Bahia, mediana exata |
-| R7 Gap salarial | (valor do grupo ÷ valor do Homem branco − 1) × 100 |
+| R7 Diferença salarial | (valor do grupo ÷ valor do Homem branco − 1) × 100 |
 | R8 Participação | Admissões do grupo ÷ admissões totais × 100 |
 | R9 Supressão LGPD | Salário só é exibido quando o recorte tem pelo menos {R.MIN_REGISTROS} salários válidos |
 | R10 Fonte do salário | Admissão (padrão do MTE), desligamento ou ambos |
 
-**Qualidade dos dados (aplicada no ETL):** salário válido só se for mensal e estiver entre 0,3 e 150
+**Qualidade dos dados (aplicada no tratamento):** salário válido só se for mensal e estiver entre 0,3 e 150
 salários mínimos; declarações fora do prazo (FOR) somadas e exclusões (EXC) descontadas na competência
 correta; o saldo de agosto/2026 bate com o número oficial do MTE (+165.827).
 
